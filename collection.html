@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Joy Collection | Joy Art Hunt</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700&display=swap" rel="stylesheet"><link rel="stylesheet" href="styles.css"><script src="shop.js" defer></script></head>
+<body class="shop-page"><div class="announcement">Complimentary delivery on orders over ₹1,499 <span>✦</span> Handcrafted with love</div><header class="shop-header"><a class="brand" href="index.html"><img class="brand-logo" src="assets/logo.png" alt="Joy Art Hunt" /></a><nav><a href="index.html">Home</a><a class="active" href="collection.html">Joy Collection</a><a href="wishlist.html">♡ Wishlist</a><a href="cart.html">🛍 My Cart <b data-cart-count>0</b></a></nav></header>
+<main class="shop-main"><section id="collection-list"><div class="joy-collection-heading"><p class="eyebrow">✦ MADE TO BE CHERISHED ✦</p><h1>Joy Collection</h1><p>Decorative treasures and thoughtful hampers, made for memorable moments.</p></div><div id="collection-grid" class="shop-product-grid"></div></section><section id="product-view" hidden></section></main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+ const grid=document.querySelector('#collection-grid'), list=document.querySelector('#collection-list'), view=document.querySelector('#product-view');
+ const heart=id=>read('joy-wishlist').includes(id)?'♥':'♡';
+ function cards(){grid.innerHTML=Object.entries(joyProducts).map(([id,p])=>`<article class="shop-product-card">${stockBadge(id)}<button class="wishlist-button" data-wish="${id}" aria-label="Add ${p.title} to wishlist">${heart(id)}</button><button class="product-open" data-open="${id}"><img src="${p.images[0]}" alt="${p.title}"><div><h2>${p.title}</h2><p>${p.edition}</p><strong>${money(p.price)}</strong><del>MRP ${money(p.original)}</del></div></button><button class="card-cart" data-cart="${id}" ${isSoldOut(id)?'disabled':''}>${isSoldOut(id)?'Sold out':'Add to Cart'}</button></article>`).join('')}
+ function detail(id){const p=joyProducts[id];list.hidden=true;view.hidden=false;view.innerHTML=`<button class="back-to-collection">← Back to Joy Collection</button><div class="product-page-detail"><div class="detail-gallery"><img id="detail-main" src="${p.images[0]}" alt="${p.title}"><div>${p.images.map((image,i)=>`<button class="detail-thumb ${i?'':'active'}" data-image="${image}"><img src="${image}" alt=""></button>`).join('')}</div></div><div class="detail-copy"><button class="detail-heart" data-wish="${id}" aria-label="Add ${p.title} to wishlist">${heart(id)}</button><p class="eyebrow">JOY COLLECTION</p><h1>${p.title}</h1><p class="product-edition">${p.edition}</p><p class="product-pricing"><span>Special offer</span><strong>${money(p.price)}</strong><del>MRP ${money(p.original)}</del></p><div class="purchase-actions"><button class="add-cart" data-cart="${id}">Add to Cart</button><a class="checkout" href="cart.html" data-checkout="${id}">Checkout</a></div><section><h2>Product Description</h2><p>${p.description}</p></section>${p.contents?`<section><h2>What's Inside — 7 Curated Items</h2><ol>${p.contents.map(x=>`<li>${x}</li>`).join('')}</ol></section>`:''}<section><h2>Product Highlights</h2><ul>${p.highlights.map(x=>`<li>${x}</li>`).join('')}</ul></section><section><h2>Delivery Charges</h2><ul>${p.delivery.map(x=>`<li>${x}</li>`).join('')}</ul></section></div></div>`}
+ document.addEventListener('click',e=>{const wish=e.target.closest('[data-wish]'),open=e.target.closest('[data-open]'),back=e.target.closest('.back-to-collection'),cart=e.target.closest('[data-cart]'),checkout=e.target.closest('[data-checkout]'),thumb=e.target.closest('.detail-thumb');if(wish){toggleWishlist(wish.dataset.wish);cards(); if(!view.hidden) detail(wish.dataset.wish)}if(open)detail(open.dataset.open);if(back){view.hidden=true;list.hidden=false}if(cart)addToCart(cart.dataset.cart);if(checkout)addToCart(checkout.dataset.checkout);if(thumb){document.querySelector('#detail-main').src=thumb.dataset.image;document.querySelectorAll('.detail-thumb').forEach(x=>x.classList.toggle('active',x===thumb))}});
+ cards(); loadInventory().then(() => { cards(); }); if (location.hash && joyProducts[location.hash.slice(1)]) detail(location.hash.slice(1));
+});
+</script><script>
+document.addEventListener('DOMContentLoaded', () => {
+  const productView = document.querySelector('#product-view');
+  const addCatDesignControl = () => {
+    const title = productView.querySelector('.detail-copy h1');
+    if (!title || title.textContent !== 'Sleeping Cat with Meow Sound' || productView.querySelector('.variant-picker')) return;
+    const picker = document.createElement('label');
+    picker.className = 'variant-picker';
+    picker.innerHTML = 'Choose your cat design<select id="product-variant"><option value="Black & White" data-image="assets/toy 1.jpeg">Black & White</option><option value="White" data-image="assets/toy-1.jpeg">White</option><option value="Grey Tabby" data-image="assets/toy--1.jpeg">Grey Tabby</option><option value="Ginger Tabby" data-image="assets/toy---1.jpeg">Ginger Tabby</option><option value="Brown & White" data-image="assets/toy----1.jpeg">Brown & White</option></select>';
+    productView.querySelector('.purchase-actions').before(picker);
+    picker.querySelector('select').addEventListener('change', event => {
+      const image = event.target.selectedOptions[0].dataset.image;
+      productView.querySelector('#detail-main').src = image;
+      productView.querySelectorAll('.detail-thumb').forEach(thumb => thumb.classList.toggle('active', thumb.dataset.image === image));
+    });
+  };
+  new MutationObserver(addCatDesignControl).observe(productView, { childList: true, subtree: true });
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-cart="sleeping-cat"], [data-checkout="sleeping-cat"]');
+    if (!button) return;
+    event.stopImmediatePropagation();
+    addToCart('sleeping-cat', document.querySelector('#product-variant')?.value || 'Black & White');
+  }, true);
+});
+</script></body></html>

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>My Cart | Joy Art Hunt</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700&display=swap" rel="stylesheet"><link rel="stylesheet" href="styles.css"><script src="shop.js" defer></script></head>
+<body class="shop-page"><div class="announcement">Complimentary delivery on orders over ₹1,499 <span>✦</span> Handcrafted with love</div><header class="shop-header"><a class="brand" href="index.html"><img class="brand-logo" src="assets/logo.png" alt="Joy Art Hunt" /></a><nav><a href="index.html">Home</a><a href="collection.html">Joy Collection</a><a href="wishlist.html">♡ Wishlist</a><a class="active" href="cart.html">🛍 My Cart <b data-cart-count>0</b></a></nav></header><main class="shop-main"><div class="page-heading"><p class="eyebrow">READY TO GIFT</p><h1>My Cart</h1></div><div id="cart-items" class="cart-layout"></div></main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const el = document.querySelector('#cart-items');
+  function render() {
+    const cart = read('joy-cart'), total = cart.reduce((sum, x) => sum + joyProducts[x.id].price * x.quantity, 0);
+    el.innerHTML = cart.length ? `<div class="cart-list">${cart.map(x => { const p = joyProducts[x.id]; return `<article class="cart-item"><img src="${p.images[0]}" alt="${p.title}"><div><h2>${p.title}</h2><p>${p.edition}</p><strong>${money(p.price)}</strong><div class="quantity"><button data-change="${x.id}" data-delta="-1">−</button><span>${x.quantity}</span><button data-change="${x.id}" data-delta="1">+</button><button class="remove-cart" data-remove="${x.id}">Remove</button></div></div></article>`; }).join('')}</div><aside class="cart-summary"><h2>Order Summary</h2><p><span>Subtotal</span><strong>${money(total)}</strong></p><p><span>Delivery</span><strong>Calculated at checkout</strong></p><hr><p class="cart-total"><span>Total</span><strong>${money(total)}</strong></p><button id="place-order">Place Order</button><p id="order-message" class="form-message" aria-live="polite"></p></aside>` : `<div class="empty-state"><h2>Your cart is empty.</h2><p>Find a beautiful gift in our Joy Collection.</p><a href="collection.html">Explore Joy Collection</a></div>`;
+    updateCartCount();
+  }
+  async function placeOrder() {
+    const cart = read('joy-cart'), user = JSON.parse(localStorage.getItem('joy-user') || 'null'), message = document.querySelector('#order-message'), button = document.querySelector('#place-order');
+    if (!user) { message.textContent = 'Please sign in before placing your order.'; return; }
+    button.disabled = true; button.textContent = 'Placing order…';
+    try {
+      const response = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customer: user, items: cart }) });
+      const data = await response.json(); if (!response.ok) throw new Error(data.message || 'Unable to place your order.');
+      message.textContent = `${data.message} Order ID: ${data.orderId}`;
+      save('joy-cart', []); setTimeout(render, 1500);
+    } catch (error) { message.textContent = error.message; button.disabled = false; button.textContent = 'Place Order'; }
+  }
+  document.addEventListener('click', e => {
+    const change = e.target.closest('[data-change]'), remove = e.target.closest('[data-remove]'); let cart = read('joy-cart');
+    if (change) { const item = cart.find(x => x.id === change.dataset.change); item.quantity += Number(change.dataset.delta); cart = cart.filter(x => x.quantity > 0); save('joy-cart', cart); render(); }
+    if (remove) { save('joy-cart', cart.filter(x => x.id !== remove.dataset.remove)); render(); }
+    if (e.target.id === 'place-order') placeOrder();
+  });
+  render();
+});
+</script></body></html>
