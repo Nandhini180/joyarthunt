@@ -17,6 +17,7 @@ const webhookEventFile = path.join(__dirname, 'data', 'razorpay-webhook-events.j
 const shopFile = path.join(__dirname, 'shop.js');
 const recoveryCodes = new Map();
 const staffSessions = new Map();
+const orderWhatsAppNotifications = new Map();
 const productIds = ['mini-horse', 'royal-horse', 'sweet-moments', 'grand-sweetness', 'gentleman-signature', 'perfect-gentleman', 'ultimate-surprise', 'royal-celebration', 'bond-togetherness', 'perfect-pair-combo', 'sleeping-cat', 'korean-handbag-keychain', 'lighting-fidget-keychain', 'elephant-night-lamp', 'hello-kitty-love', 'panda-lamp-pouch', 'panda-pouch', 'rabbit-night-lamp', 'horse-keychain', 'guardian-bell-keychain', 'couple-panda-keychain', 'mini-hamper-her', 'love-expressing-hamper', 'girlfriends-hamper', 'mens-mini-hamper'];
 const customizableProductIds = new Set(['sweet-moments', 'grand-sweetness', 'gentleman-signature', 'perfect-gentleman', 'ultimate-surprise', 'royal-celebration', 'bond-togetherness']);
 const staffEmails = (key) => new Set(String(process.env[key] || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean));
@@ -151,7 +152,7 @@ async function sendOrderWhatsApp({ mobile, orderId }) {
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const template = process.env.WHATSAPP_ORDER_TEMPLATE;
   if (!token || !phoneNumberId || !template) return { delivered: false, reason: 'not configured' };
-  const response = await fetch(`https://graph.facebook.com/${process.env.WHATSAPP_GRAPH_VERSION || 'v26.0'}/${phoneNumberId}/messages`, {
+  const response = await fetch(`https://graph.facebook.com/${process.env.WHATSAPP_GRAPH_VERSION || 'v27.0'}/${phoneNumberId}/messages`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -160,7 +161,31 @@ async function sendOrderWhatsApp({ mobile, orderId }) {
     })
   });
   if (!response.ok) throw new Error('WhatsApp order notification could not be sent.');
-  return { delivered: true };
+  const data = await response.json().catch(() => ({}));
+  return { delivered: true, messageId: data.messages?.[0]?.id || null };
+}
+
+// Both the Razorpay browser callback and its webhook can reach the server for
+// one payment. Keep a persistent delivery marker and an in-process lock so the
+// customer receives one order-confirmation message, not two.
+async function notifyOrderWhatsApp(order, orders) {
+  if (order.whatsappOrderConfirmation?.deliveredAt) return { delivered: true, duplicate: true };
+  if (orderWhatsAppNotifications.has(order.id)) return orderWhatsAppNotifications.get(order.id);
+
+  const notification = sendOrderWhatsApp({ mobile: order.customer.mobile, orderId: order.id })
+    .then(result => {
+      if (result.delivered) {
+        order.whatsappOrderConfirmation = {
+          deliveredAt: new Date().toISOString(),
+          messageId: result.messageId
+        };
+        saveOrders(orders);
+      }
+      return result;
+    })
+    .finally(() => orderWhatsAppNotifications.delete(order.id));
+  orderWhatsAppNotifications.set(order.id, notification);
+  return notification;
 }
 
 // Razorpay signs the exact request bytes. This route must be registered before
@@ -196,6 +221,12 @@ app.post('/api/payments/razorpay/webhook', express.raw({ type: 'application/json
       } else {
         console.error(`Razorpay webhook: stock unavailable for paid order ${order.id}`);
       }
+    }
+    // This is the reliable delivery path when a customer closes Razorpay before
+    // the browser can call /verify. The delivery marker prevents duplicates.
+    if (order?.status === 'paid') {
+      try { await notifyOrderWhatsApp(order, orders); }
+      catch (error) { console.error('WhatsApp order notification failed:', error.message); }
     }
   }
   res.status(200).json({ received: true });
@@ -329,7 +360,11 @@ app.post('/api/payments/razorpay/verify', async (req, res) => {
   const orders = loadOrders();
   const order = orders.find(item => item.id === businessOrderId);
   if (!order || order.razorpayOrderId !== razorpayOrderId) return res.status(404).json({ message: 'Payment order was not found.' });
-  if (order.status === 'paid') return res.json({ message: 'Payment has already been verified.', orderId: order.id });
+  if (order.status === 'paid') {
+    try { await notifyOrderWhatsApp(order, orders); }
+    catch (error) { console.error('WhatsApp order notification failed:', error.message); }
+    return res.json({ message: 'Payment has already been verified.', orderId: order.id });
+  }
   const expectedSignature = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET).update(`${razorpayOrderId}|${paymentId}`).digest('hex');
   const signaturesMatch = signature && expectedSignature.length === signature.length && crypto.timingSafeEqual(Buffer.from(expectedSignature), Buffer.from(signature));
   if (!signaturesMatch) return res.status(400).json({ message: 'Payment signature verification failed.' });
@@ -351,7 +386,7 @@ app.post('/api/payments/razorpay/verify', async (req, res) => {
     currentOrder.status = 'paid'; currentOrder.paidAt = new Date().toISOString(); currentOrder.razorpayPaymentId = paymentId;
     saveOrders(currentOrders);
     try {
-      const whatsapp = await sendOrderWhatsApp({ mobile: currentOrder.customer.mobile, orderId: currentOrder.id });
+      const whatsapp = await notifyOrderWhatsApp(currentOrder, currentOrders);
       res.json({ message: whatsapp.delivered ? 'Payment successful. A WhatsApp confirmation is on its way.' : 'Payment successful. Your order is confirmed.', orderId: currentOrder.id });
     } catch (error) {
       console.error('WhatsApp order notification failed:', error.message);
