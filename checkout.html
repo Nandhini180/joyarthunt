@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Checkout | Joy Art Hunt</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700&display=swap" rel="stylesheet"><link rel="stylesheet" href="styles.css"><script src="https://checkout.razorpay.com/v1/checkout.js"></script><script src="shop.js" defer></script></head>
+<body class="shop-page"><div class="announcement">Complimentary delivery on orders over ₹1,499 <span>✦</span> Handcrafted with love</div><header class="shop-header"><a class="brand" href="index.html"><img class="brand-logo" src="assets/logo.png" alt="Joy Art Hunt"></a><nav><a href="index.html">Home</a><a href="collection.html">Joy Collection</a><a href="cart.html">🛍 My Cart <b data-cart-count>0</b></a></nav></header><main class="shop-main checkout-main"><div class="page-heading"><p class="eyebrow">ONE LAST STEP</p><h1>Delivery Address</h1><p>Please enter your details to ensure successful delivery.</p></div><div class="checkout-layout"><form id="address-form" class="address-form"><h2>Your delivery details</h2><div class="form-grid"><label>First Name *<input name="firstName" required autocomplete="given-name"></label><label>Last Name *<input name="lastName" required autocomplete="family-name"></label><label>Mobile Number *<input name="mobile" required inputmode="numeric" pattern="[0-9+ ]{10,15}" autocomplete="tel"></label><label>Email Address *<input name="email" required type="email" autocomplete="email"></label><label class="full">House / Flat / Building Number *<input name="house" required autocomplete="address-line1"></label><label class="full">Street / Road / Area *<input name="street" required autocomplete="address-line2"></label><label class="full">Landmark<input name="landmark"></label><label>City *<input id="city" name="city" required list="tamil-nadu-cities" autocomplete="address-level2"></label><label>State *<input id="state" name="state" required list="states" autocomplete="address-level1"></label><label>PIN Code *<input name="pinCode" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="postal-code"></label><label>Country *<input name="country" required value="India" autocomplete="country-name"></label></div><datalist id="tamil-nadu-cities"><option value="Ariyalur"><option value="Chengalpattu"><option value="Chennai"><option value="Coimbatore"><option value="Cuddalore"><option value="Dharmapuri"><option value="Dindigul"><option value="Erode"><option value="Kallakurichi"><option value="Kancheepuram"><option value="Kanniyakumari"><option value="Karur"><option value="Krishnagiri"><option value="Madurai"><option value="Mayiladuthurai"><option value="Nagapattinam"><option value="Namakkal"><option value="Perambalur"><option value="Pudukkottai"><option value="Ramanathapuram"><option value="Ranipet"><option value="Salem"><option value="Sivaganga"><option value="Tenkasi"><option value="Thanjavur"><option value="Theni"><option value="The Nilgiris"><option value="Thoothukudi"><option value="Tiruchirappalli"><option value="Tirunelveli"><option value="Tirupathur"><option value="Tiruppur"><option value="Tiruvallur"><option value="Tiruvannamalai"><option value="Tiruvarur"><option value="Vellore"><option value="Viluppuram"><option value="Virudhunagar"></datalist><datalist id="states"><option value="Tamil Nadu"></datalist><fieldset><legend>Address Type</legend><label><input type="radio" name="addressType" value="Home" checked> Home</label><label><input type="radio" name="addressType" value="Work"> Work</label><label><input type="radio" name="addressType" value="Other"> Other</label></fieldset><label>Delivery Instructions<textarea name="instructions" rows="3" placeholder="Optional notes for delivery"></textarea></label><button type="submit">Save Address &amp; Place Order</button><p id="checkout-message" class="form-message" aria-live="polite"></p></form><aside id="checkout-summary" class="cart-summary"></aside></div></main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const form = document.querySelector('#address-form');
+  const summary = document.querySelector('#checkout-summary');
+  const message = document.querySelector('#checkout-message');
+  const button = form.querySelector('button[type=submit]');
+  const country = form.elements.country;
+  const whatsappButton = Object.assign(document.createElement('a'), {
+    id: 'international-whatsapp',
+    className: 'international-whatsapp',
+    href: 'https://wa.me/917200635366',
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    textContent: 'WhatsApp us to place your order',
+    'aria-disabled': 'true'
+  });
+  button.insertAdjacentElement('afterend', whatsappButton);
+  const previous = JSON.parse(localStorage.getItem('joy-address') || 'null');
+
+  if (previous) Object.entries(previous).forEach(([key, value]) => {
+    const field = form.elements[key];
+    if (field && field.type !== 'radio') field.value = value;
+    if (field && field.type === 'radio') form.querySelector(`input[name="${key}"][value="${CSS.escape(value)}"]`)?.click();
+  });
+
+  const isIndia = () => country.value.trim().toLowerCase() === 'india';
+  const updateCountryControls = () => {
+    const canPlaceOrder = isIndia();
+    button.disabled = !canPlaceOrder;
+    button.textContent = 'Save Address & Place Order';
+    whatsappButton.classList.toggle('is-disabled', canPlaceOrder);
+    whatsappButton.setAttribute('aria-disabled', String(canPlaceOrder));
+    whatsappButton.tabIndex = canPlaceOrder ? -1 : 0;
+    if (!canPlaceOrder) message.textContent = 'We currently deliver only within India. Please contact us on WhatsApp to place an international order.';
+    else if (message.textContent.startsWith('We currently deliver')) message.textContent = '';
+  };
+  const resetButton = () => updateCountryControls();
+  const render = () => {
+    const cart = read('joy-cart');
+    const inTN = isTamilNaduDelivery(form.city.value, form.state.value);
+    const subtotal = cart.reduce((n, item) => n + joyProducts[item.id].price * item.quantity, 0);
+    const deliveryQuantities = cart.reduce((totals, item) => ({ ...totals, [item.id]: (totals[item.id] || 0) + item.quantity }), {});
+    const delivery = Object.entries(deliveryQuantities).reduce((n, [id, quantity]) => n + deliveryCharge(joyProducts[id], quantity, inTN), 0);
+    summary.innerHTML = cart.length
+      ? `<h2>Order Summary</h2><p><span>Subtotal</span><strong>${money(subtotal)}</strong></p><p><span>Delivery <small>${inTN ? 'Tamil Nadu rate' : 'Other states rate'}</small></span><strong>${money(delivery)}</strong></p><hr><p class="cart-total"><span>Total</span><strong>${money(subtotal + delivery)}</strong></p><p class="delivery-note">The final amount is securely calculated again by our server before payment.</p>`
+      : '<h2>Your cart is empty.</h2><p><a href="collection.html">Explore Joy Collection</a></p>';
+  };
+
+  form.city.addEventListener('input', render);
+  form.state.addEventListener('input', render);
+  country.addEventListener('input', updateCountryControls);
+  country.addEventListener('change', updateCountryControls);
+  whatsappButton.addEventListener('click', event => { if (whatsappButton.getAttribute('aria-disabled') === 'true') event.preventDefault(); });
+  render();
+  updateCountryControls();
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!isIndia()) { updateCountryControls(); return; }
+    const cart = read('joy-cart');
+    if (!cart.length) { message.textContent = 'Your cart is empty.'; return; }
+    if (!window.Razorpay) { message.textContent = 'Payment checkout could not be loaded. Please check your connection and try again.'; return; }
+
+    const address = Object.fromEntries(new FormData(form));
+    const user = JSON.parse(localStorage.getItem('joy-user') || 'null');
+    if (!user) { message.textContent = 'Please sign in before placing your order.'; return; }
+
+    localStorage.setItem('joy-address', JSON.stringify(address));
+    button.disabled = true;
+    button.textContent = 'Opening secure payment…';
+    message.textContent = '';
+
+    try {
+      const response = await fetch('/api/payments/razorpay/order', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer: { ...user, name: `${address.firstName} ${address.lastName}`, mobile: address.mobile, email: address.email },
+          address, items: cart
+        })
+      });
+      const paymentOrder = await response.json();
+      if (!response.ok) throw new Error(paymentOrder.message || 'Unable to start payment.');
+
+      const razorpay = new Razorpay({
+        key: paymentOrder.key,
+        amount: paymentOrder.amount,
+        currency: paymentOrder.currency,
+        name: 'Joy Art Hunt',
+        description: `Order ${paymentOrder.businessOrderId}`,
+        order_id: paymentOrder.razorpayOrderId,
+        prefill: { name: paymentOrder.customer.name, email: paymentOrder.customer.email, contact: paymentOrder.customer.mobile },
+        notes: { business_order_id: paymentOrder.businessOrderId },
+        theme: { color: '#7c1d1d' },
+        modal: { ondismiss: () => { message.textContent = 'Payment was cancelled. Your address has been saved; you can try again.'; resetButton(); } },
+        handler: async result => {
+          button.textContent = 'Confirming payment…';
+          try {
+            const verifyResponse = await fetch('/api/payments/razorpay/verify', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ businessOrderId: paymentOrder.businessOrderId, ...result })
+            });
+            const verified = await verifyResponse.json();
+            if (!verifyResponse.ok) throw new Error(verified.message || 'Payment verification failed.');
+            save('joy-cart', []);
+            message.textContent = `${verified.message} Order ID: ${verified.orderId}`;
+            setTimeout(() => { window.location.href = 'cart.html'; }, 1500);
+          } catch (error) { message.textContent = error.message; resetButton(); }
+        }
+      });
+      razorpay.on('payment.failed', failure => {
+        message.textContent = failure.error?.description || 'Payment failed. Please try again.';
+        resetButton();
+      });
+      razorpay.open();
+    } catch (error) { message.textContent = error.message; resetButton(); }
+  });
+});
+</script></body></html>

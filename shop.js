@@ -25,6 +25,7 @@ const joyProducts = {
   , 'girlfriends-hamper': { title: "Girlfriend's Hamper", edition: 'Premium fragrance and cuteness set', price: 999, original: 1299, images: ['assets/girl ham2.jpeg'], description: 'Make her feel extra special with a beautiful collection of fragrance, fashion and cuteness! This premium hamper brings together Bella Vita perfumes, an adorable Hello Kitty and stylish accessories for a memorable gifting experience.', contents: ['Set of 4 Bella Vita Perfumes.', '1 I Love You Hello Kitty.', '1 Korean Mini Handbag Keychain.', '1 Cute Bow Accessory.'], highlights: ['Premium multi-item gift collection.', 'Four Bella Vita perfumes.', 'Interactive I Love You Hello Kitty.', 'Cute and stylish accessories.', 'Perfect for birthdays, anniversaries and Valentine’s Day.'], delivery: ['Shipping: \u20b980 all over India'] }
   , 'mens-mini-hamper': { title: "Men's Mini Hamper", edition: 'Perfume and pushback car set', price: 199, original: 229, images: ['assets/boy ham.jpeg'], description: 'A perfect little surprise for him! This mini hamper combines a refreshing perfume with three fun pushback car keychains, making it a unique and thoughtful gift for men and car enthusiasts.', contents: ['1 Perfume.', '3 Pushback Car Keychains.'], highlights: ['Four products in one hamper.', 'Includes perfume and car-themed accessories.', 'Fun and stylish gifting combination.', 'Perfect for birthdays and surprise gifts.'], delivery: ['Shipping: \u20b980 all over India'] }
 };
+['sweet-moments', 'grand-sweetness', 'gentleman-signature', 'perfect-gentleman', 'ultimate-surprise', 'royal-celebration', 'bond-togetherness'].forEach(id => { joyProducts[id].customizable = true; });
 const money = value => `₹${value.toLocaleString('en-IN')}`;
 const read = key => JSON.parse(localStorage.getItem(key) || '[]');
 const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
@@ -37,8 +38,18 @@ const isSoldOut = id => Number(joyInventory[id]) === 0;
 const stockBadge = id => isSoldOut(id) ? '<span class="sold-out-badge">Sold out</span>' : '';
 const cartCount = () => read('joy-cart').reduce((total, item) => total + item.quantity, 0);
 const updateCartCount = () => document.querySelectorAll('[data-cart-count]').forEach(el => el.textContent = cartCount());
+const tamilNaduCities = new Set(['ariyalur','chengalpattu','chennai','coimbatore','cuddalore','dharmapuri','dindigul','erode','kallakurichi','kancheepuram','kanniyakumari','karur','krishnagiri','madurai','mayiladuthurai','nagapattinam','namakkal','perambalur','pudukkottai','ramanathapuram','ranipet','salem','sivaganga','tenkasi','thanjavur','theni','the nilgiris','thoothukudi','tiruchirappalli','tirunelveli','tirupathur','tiruppur','tiruvallur','tiruvannamalai','tiruvarur','vellore','viluppuram','virudhunagar']);
+const cleanLocation = value => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const isTamilNaduDelivery = (city, state) => ['tamil nadu','tamilnadu','tn'].includes(cleanLocation(state)) && tamilNaduCities.has(cleanLocation(city));
+const deliveryRate = (product, inTamilNadu) => { const rule = (product.delivery || []).find(item => inTamilNadu ? /tamil nadu/i.test(item) : /other states/i.test(item)) || (product.delivery || [])[0] || '₹80'; return Number((rule.match(/\d+/) || [80])[0]); };
+const hasHorseDeliveryRule = product => /horse/i.test(product?.title || '') && !/keychain/i.test(product?.title || '');
+const deliveryCharge = (product, quantity, inTamilNadu) => {
+  const units = Math.max(1, Number(quantity) || 1);
+  const rate = deliveryRate(product, inTamilNadu);
+  return hasHorseDeliveryRule(product) ? rate + (units - 1) * 40 : rate;
+};
 const toggleWishlist = id => { const list = read('joy-wishlist'); const index = list.indexOf(id); index < 0 ? list.push(id) : list.splice(index, 1); save('joy-wishlist', list); return index < 0; };
-const addToCart = (id, variant = '') => { if (isSoldOut(id)) { alert('This product is currently sold out.'); return false; } const cart = read('joy-cart'); const item = cart.find(entry => entry.id === id && entry.variant === variant); item ? item.quantity += 1 : cart.push({ id, variant, quantity: 1 }); save('joy-cart', cart); updateCartCount(); return true; };
+const addToCart = (id, variant = '', customizationMessage = '') => { if (isSoldOut(id)) { alert('This product is currently sold out.'); return false; } const cart = read('joy-cart'); const message = String(customizationMessage || '').trim(); const item = cart.find(entry => entry.id === id && entry.variant === variant && String(entry.customizationMessage || '') === message); item ? item.quantity += 1 : cart.push({ id, variant, customizationMessage: message, quantity: 1 }); save('joy-cart', cart); updateCartCount(); return true; };
 document.addEventListener('DOMContentLoaded', () => updateCartCount());
 
 document.addEventListener('DOMContentLoaded', () => {

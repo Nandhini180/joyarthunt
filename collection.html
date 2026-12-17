@@ -28,6 +28,24 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   };
   new MutationObserver(addCatDesignControl).observe(productView, { childList: true, subtree: true });
+  const addCustomizationControl = () => {
+    const title = productView.querySelector('.detail-copy h1');
+    const product = title && Object.values(joyProducts).find(item => item.title === title.textContent);
+    if (!product?.customizable || productView.querySelector('.customization-message')) return;
+    const field = document.createElement('label');
+    field.className = 'customization-message';
+    field.innerHTML = 'Customization message<textarea id="product-customization" maxlength="500" rows="4" placeholder="Type the name, message or personalization details for this hamper"></textarea><small>This message will be saved with your order.</small>';
+    productView.querySelector('.detail-copy section:last-child').insertAdjacentElement('afterend', field);
+  };
+  new MutationObserver(addCustomizationControl).observe(productView, { childList: true, subtree: true });
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-cart], [data-checkout]');
+    if (!button) return;
+    const product = joyProducts[button.dataset.cart || button.dataset.checkout];
+    if (!product?.customizable) return;
+    event.stopImmediatePropagation();
+    addToCart(button.dataset.cart || button.dataset.checkout, '', document.querySelector('#product-customization')?.value || '');
+  }, true);
   document.addEventListener('click', event => {
     const button = event.target.closest('[data-cart="sleeping-cat"], [data-checkout="sleeping-cat"]');
     if (!button) return;
